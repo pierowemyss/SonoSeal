@@ -122,6 +122,7 @@ struct TallyLabel: LabelStyle {
 // MARK: sidebar
 struct Sidebar: View {
     @Bindable var model: Model
+    @AppStorage("filtersExpanded") private var filtersExpanded = true
 
     var body: some View {
         List(selection: $model.folder) {
@@ -154,23 +155,23 @@ struct Sidebar: View {
                         .help(f.path)
                         .contextMenu { Button("Remove from Sidebar") { model.removeFolder(f.path) } }
                     }
+                    .onMove { model.moveFolders($0, $1) }
                 }
             }
-            Section {
+            Section("Filters", isExpanded: $filtersExpanded) {
+                HStack {
+                    Menu("Presets") {
+                        ForEach(PRESETS, id: \.name) { p in Button(p.name) { model.applyPreset(p) } }
+                    }
+                    .menuStyle(.button).fixedSize()
+                    Spacer()
+                    Button("Reset") { model.resetFilters() }
+                }
+                .buttonStyle(.glass).controlSize(.small)  // glass like the status bar tallies; chevron matches the text
                 ForEach(RANGES, id: \.field) { r in
                     RangeRow(label: r.label, state: $model.ranges[r.field].unwrapped)
                 }
                 Toggle("Lossy files only (MP3/AAC…)", isOn: $model.lossyOnly)
-            } header: {
-                HStack {
-                    Text("Filters")
-                    Spacer()
-                    Menu("Presets") {
-                        ForEach(PRESETS, id: \.name) { p in Button(p.name) { model.applyPreset(p) } }
-                    }
-                    .menuStyle(.borderlessButton).fixedSize()
-                    Button("Reset") { model.resetFilters() }.buttonStyle(.borderless)
-                }
             }
             .disabled(model.results.isEmpty || model.scanning)
         }

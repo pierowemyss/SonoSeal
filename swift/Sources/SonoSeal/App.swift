@@ -36,6 +36,8 @@ struct AnalyzerApp: App {
         }
         .defaultSize(width: 1500, height: 900)
         .commands {
+            SidebarCommands()  // View > Toggle Sidebar, ⌃⌘S
+            InspectorCommands()  // View > Toggle Inspector, ⌃⌘I
             CommandGroup(replacing: .newItem) {
                 Button("Add Folder…") { model.chooseFolder() }.keyboardShortcut("o")
                 Button("Import Rekordbox XML / M3U…") { model.importPlaylist() }.keyboardShortcut("i")

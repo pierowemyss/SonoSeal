@@ -5,6 +5,9 @@ import SQLite3
 public actor Cache {
     private var db: OpaquePointer?
     private let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)  // SQLITE_TRANSIENT
+    // NaN/inf would make JSONEncoder throw, and that row would silently never be cached (re-analyzed every scan)
+    private let enc = { let e = JSONEncoder(); e.nonConformingFloatEncodingStrategy = .convertToString(positiveInfinity: "inf", negativeInfinity: "-inf", nan: "nan"); return e }()
+    private let dec = { let d = JSONDecoder(); d.nonConformingFloatDecodingStrategy = .convertFromString(positiveInfinity: "inf", negativeInfinity: "-inf", nan: "nan"); return d }()
 
     public init(path: String) {
         sqlite3_open(path, &db)
@@ -26,7 +29,7 @@ public actor Cache {
         sqlite3_bind_double(st, 2, mtime)
         sqlite3_bind_int64(st, 3, Int64(size))
         guard sqlite3_step(st) == SQLITE_ROW, let text = sqlite3_column_text(st, 0),
-              var r = try? JSONDecoder().decode(TrackResult.self, from: Data(String(cString: text).utf8)) else { return nil }
+              var r = try? dec.decode(TrackResult.self, from: Data(String(cString: text).utf8)) else { return nil }
         if let blob = sqlite3_column_blob(st, 1) {
             let n = Int(sqlite3_column_bytes(st, 1)) / 2
             r.spectrum = UnsafeBufferPointer(start: blob.assumingMemoryBound(to: Float16.self), count: n).map(Float.init)
@@ -37,7 +40,7 @@ public actor Cache {
     public func put(_ r: TrackResult, mtime: Double, size: Int) {
         var row = r
         row.spectrum = nil
-        guard let data = try? JSONEncoder().encode(row) else { return }
+        guard let data = try? enc.encode(row) else { return }
         var st: OpaquePointer?
         defer { sqlite3_finalize(st) }
         sqlite3_prepare_v2(db, "INSERT OR REPLACE INTO results VALUES (?,?,?,?,?)", -1, &st, nil)

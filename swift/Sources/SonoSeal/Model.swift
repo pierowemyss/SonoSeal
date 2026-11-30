@@ -108,7 +108,25 @@ enum SortChoice: String, CaseIterable, Identifiable {
         open(all)
     }
 
-    func removeFolder(_ path: String) { open(sources.filter { isDir($0) && $0.path != path }) }
+    /// Drops the folder's rows in place; the other folders aren't rescanned.
+    func removeFolder(_ path: String) {
+        let rest = sources.filter { $0.path != path }
+        if rest.isEmpty || scanning { return open(rest.filter(isDir)) }  // mid-scan: in-flight jobs would re-add its rows
+        let inside = { (p: String) in p.hasPrefix(path + "/") }
+        sources = rest
+        root = rest.count == 1 && isDir(rest[0]) ? rest[0] : nil
+        results.removeAll { inside($0.path) }
+        selection = selection.filter { !inside($0) }
+        if folder == path { folder = "" }
+        refreshCounts(); resort(); fitRanges()
+    }
+
+    /// Sidebar drag-to-reorder; just reorders `sources` (persisted), no rescan.
+    func moveFolders(_ from: IndexSet, _ to: Int) {
+        folders.move(fromOffsets: from, toOffset: to)
+        let order = folders.map(\.path)
+        sources = order.map { URL(fileURLWithPath: $0) } + sources.filter { !order.contains($0.path) }
+    }
 
     private func open(_ dirs: [URL]) {
         root = dirs.count == 1 ? dirs[0] : nil
@@ -224,7 +242,9 @@ enum SortChoice: String, CaseIterable, Identifiable {
             acc[k, default: (0, 0)].1 += 1
         }
         folders = acc.map { ($0.key, URL(fileURLWithPath: $0.key).lastPathComponent, $0.value.0, $0.value.1) }
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            .sorted { a, b in  // sidebar follows `sources` order (drag-reorderable)
+                (sources.firstIndex { $0.path == a.path } ?? .max) < (sources.firstIndex { $0.path == b.path } ?? .max)
+            }
     }
 
     // MARK: filtering
